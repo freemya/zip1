@@ -3,6 +3,8 @@ name: Windows x64 Build
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     tags:
       - "v*"
 
@@ -47,14 +49,14 @@ jobs:
           if (-not $major -or -not $minor) { throw "Cannot read 7-Zip version from C/7zVersion.h" }
           "version=$major.$minor" >> $env:GITHUB_OUTPUT
 
-      - name: Build full 7zz console executable
+      - name: Build 7zz Windows x64
         run: |
           cd CPP/7zip/Bundles/Alone2
           make -f makefile.gcc -j2 IS_X64=1
           test -s _o/7zz.exe
           _o/7zz.exe i
 
-      - name: Verify create and test archive
+      - name: Verify archive create and test
         run: |
           cd CPP/7zip/Bundles/Alone2
           printf '7-Zip Windows x64 build verification\n' > build-check.txt
