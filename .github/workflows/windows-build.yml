@@ -19,7 +19,7 @@ jobs:
   build-windows-x64:
     name: Build 7-Zip Windows x64
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     defaults:
       run:
@@ -49,7 +49,7 @@ jobs:
           if (-not $major -or -not $minor) { throw "Cannot read 7-Zip version from C/7zVersion.h" }
           "version=$major.$minor" >> $env:GITHUB_OUTPUT
 
-      - name: Build 7zz Windows x64
+      - name: Build 7zz Windows x64 command-line version
         run: |
           cd CPP/7zip/Bundles/Alone2
           # GCC's newer array-bounds analysis reports a known false positive
@@ -58,7 +58,7 @@ jobs:
           test -s _o/7zz.exe
           _o/7zz.exe i
 
-      - name: Verify archive create and test
+      - name: Verify command-line archive create and test
         run: |
           cd CPP/7zip/Bundles/Alone2
           printf '7-Zip Windows x64 build verification\n' > build-check.txt
@@ -66,26 +66,71 @@ jobs:
           _o/7zz.exe t build-check.7z
           test -s build-check.7z
 
+      - name: Build official Windows GUI File Manager
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) { throw "Visual Studio Installer vswhere.exe not found" }
+          $vs = (& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
+          if (-not $vs) { throw "Visual Studio C++ x64 build tools were not found" }
+          $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars64.bat"
+          if (-not (Test-Path $vcvars)) { throw "vcvars64.bat not found: $vcvars" }
+          $fmDir = Join-Path $env:GITHUB_WORKSPACE "CPP\7zip\Bundles\Fm"
+          $buildCommand = 'call "' + $vcvars + '" && cd /d "' + $fmDir + '" && nmake PLATFORM=x64'
+          cmd.exe /d /s /c $buildCommand
+          if ($LASTEXITCODE -ne 0) { throw "7-Zip File Manager build failed with exit code $LASTEXITCODE" }
+          $guiExe = Join-Path $fmDir "x64\7zFM.exe"
+          if (-not (Test-Path $guiExe)) { throw "GUI executable was not produced: $guiExe" }
+          if ((Get-Item $guiExe).Length -lt 100000) { throw "GUI executable is unexpectedly small" }
+          dumpbin /headers $guiExe | Select-String -Pattern "subsystem"
+          if ($LASTEXITCODE -ne 0) { throw "Could not inspect GUI executable headers" }
+
       - name: Package portable command-line build
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $version = "${{ steps.version.outputs.version }}"
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item "CPP/7zip/Bundles/Alone2/_o/7zz.exe" "dist/7zz.exe"
+          New-Item -ItemType Directory -Force dist-cli | Out-Null
+          Copy-Item "CPP/7zip/Bundles/Alone2/_o/7zz.exe" "dist-cli/7zz.exe"
           @"
           7-Zip $version - Windows x64 (portable command-line build)
 
           Run 7zz.exe from Command Prompt or PowerShell.
-          This package is the console executable, not the graphical File Manager installer.
-          "@ | Set-Content -Encoding UTF8 "dist/说明.txt"
-          Compress-Archive -Path "dist/7zz.exe","dist/说明.txt" -DestinationPath "7z-$version-windows-x64-portable.zip" -Force
+          This is the console executable, not the graphical File Manager.
+          "@ | Set-Content -Encoding UTF8 "dist-cli/说明.txt"
+          Compress-Archive -Path "dist-cli/7zz.exe","dist-cli/说明.txt" -DestinationPath "7z-$version-windows-x64-portable-cli.zip" -Force
 
-      - name: Upload build artifact
+      - name: Package portable desktop GUI build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = "${{ steps.version.outputs.version }}"
+          New-Item -ItemType Directory -Force dist-gui | Out-Null
+          Copy-Item "CPP/7zip/Bundles/Fm/x64/7zFM.exe" "dist-gui/7zFM.exe"
+          @"
+          7-Zip $version - Windows x64 desktop edition
+
+          Double-click 7zFM.exe to open the graphical File Manager.
+          This is the standalone File Manager bundle built from the official Fm source target.
+          No installer is required. Extract this ZIP to a folder and run 7zFM.exe.
+          "@ | Set-Content -Encoding UTF8 "dist-gui/使用说明.txt"
+          Compress-Archive -Path "dist-gui/7zFM.exe","dist-gui/使用说明.txt" -DestinationPath "7z-$version-windows-x64-desktop.zip" -Force
+          if ((Get-Item "7z-$version-windows-x64-desktop.zip").Length -lt 100000) { throw "Desktop package is unexpectedly small" }
+
+      - name: Upload desktop GUI artifact
         uses: actions/upload-artifact@v6
         with:
-          name: 7z-${{ steps.version.outputs.version }}-windows-x64-portable
-          path: 7z-${{ steps.version.outputs.version }}-windows-x64-portable.zip
+          name: 7z-${{ steps.version.outputs.version }}-windows-x64-desktop
+          path: 7z-${{ steps.version.outputs.version }}-windows-x64-desktop.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload portable command-line artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: 7z-${{ steps.version.outputs.version }}-windows-x64-portable-cli
+          path: 7z-${{ steps.version.outputs.version }}-windows-x64-portable-cli.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -94,4 +139,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: 7z-${{ steps.version.outputs.version }}-windows-x64-portable.zip
+          files: |
+            7z-${{ steps.version.outputs.version }}-windows-x64-desktop.zip
+            7z-${{ steps.version.outputs.version }}-windows-x64-portable-cli.zip
