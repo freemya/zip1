@@ -52,7 +52,9 @@ jobs:
       - name: Build 7zz Windows x64
         run: |
           cd CPP/7zip/Bundles/Alone2
-          make -f makefile.gcc -j2 IS_X64=1
+          # GCC's newer array-bounds analysis reports a known false positive
+          # in the upstream COM progress helper; keep -Werror for all other warnings.
+          make -f makefile.gcc -j2 IS_X64=1 CFLAGS_WARN_WALL="-Werror -Wall -Wextra -Wno-error=array-bounds"
           test -s _o/7zz.exe
           _o/7zz.exe i
 
