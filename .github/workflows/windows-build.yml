@@ -77,14 +77,14 @@ jobs:
           $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars64.bat"
           if (-not (Test-Path $vcvars)) { throw "vcvars64.bat not found: $vcvars" }
           $fmDir = Join-Path $env:GITHUB_WORKSPACE "CPP\7zip\Bundles\Fm"
-          $buildCommand = 'call "' + $vcvars + '" && cd /d "' + $fmDir + '" && nmake PLATFORM=x64'
+          # Keep Visual Studio's compiler and linker tools in the same cmd process.
+          # vcvars64.bat only changes the environment of the process that calls it.
+          $buildCommand = 'call "' + $vcvars + '" && cd /d "' + $fmDir + '" && nmake PLATFORM=x64 && if not exist "x64\7zFM.exe" exit /b 2 && dumpbin /headers "x64\7zFM.exe" | findstr /i "subsystem"'
           cmd.exe /d /s /c $buildCommand
-          if ($LASTEXITCODE -ne 0) { throw "7-Zip File Manager build failed with exit code $LASTEXITCODE" }
+          if ($LASTEXITCODE -ne 0) { throw "7-Zip File Manager build or PE subsystem verification failed with exit code $LASTEXITCODE" }
           $guiExe = Join-Path $fmDir "x64\7zFM.exe"
           if (-not (Test-Path $guiExe)) { throw "GUI executable was not produced: $guiExe" }
           if ((Get-Item $guiExe).Length -lt 100000) { throw "GUI executable is unexpectedly small" }
-          dumpbin /headers $guiExe | Select-String -Pattern "subsystem"
-          if ($LASTEXITCODE -ne 0) { throw "Could not inspect GUI executable headers" }
 
       - name: Package portable command-line build
         shell: pwsh
