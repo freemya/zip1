@@ -609,7 +609,7 @@ void CApp::OnCopy(bool move, bool copyToSame, unsigned srcPanelIndex, bool extra
 
       // When Extract is invoked from inside an opened archive, use the
       // archive's own name as the default destination folder.
-      if (extract && !srcPanel._parentFolders.IsEmpty() && indices.Size() == 1)
+      if (extract && !srcPanel._parentFolders.IsEmpty())
       {
         const CFolderLink &fl = srcPanel._parentFolders.Back();
         if (!fl.IsVirtual && !fl.FilePath.IsEmpty())
