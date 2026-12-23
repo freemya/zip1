@@ -108,6 +108,9 @@ jobs:
           $version = "${{ steps.version.outputs.version }}"
           New-Item -ItemType Directory -Force dist-gui | Out-Null
           Copy-Item "CPP/7zip/Bundles/Fm/x64/7zFM.exe" "dist-gui/7zFM.exe"
+          New-Item -ItemType Directory -Force "dist-gui/Lang" | Out-Null
+          Copy-Item "Lang/zh-cn.txt" "dist-gui/Lang/zh-cn.txt"
+          if (-not (Test-Path "dist-gui/Lang/zh-cn.txt")) { throw "Simplified Chinese language pack is missing" }
           @"
           7-Zip $version - Windows x64 desktop edition
 
@@ -115,7 +118,7 @@ jobs:
           This is the standalone File Manager bundle built from the official Fm source target.
           No installer is required. Extract this ZIP to a folder and run 7zFM.exe.
           "@ | Set-Content -Encoding UTF8 "dist-gui/使用说明.txt"
-          Compress-Archive -Path "dist-gui/7zFM.exe","dist-gui/使用说明.txt" -DestinationPath "7z-$version-windows-x64-desktop.zip" -Force
+          Compress-Archive -Path "dist-gui/7zFM.exe","dist-gui/使用说明.txt","dist-gui/Lang" -DestinationPath "7z-$version-windows-x64-desktop.zip" -Force
           if ((Get-Item "7z-$version-windows-x64-desktop.zip").Length -lt 100000) { throw "Desktop package is unexpectedly small" }
 
       - name: Upload desktop GUI artifact
