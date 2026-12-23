@@ -882,7 +882,7 @@ void CApp::OnCopy(bool move, bool copyToSame, unsigned srcPanelIndex, bool extra
 
   if (extract && result == S_OK)
   {
-    UString message = L"解压完成！\n\n文件已解压到：\n";
+    UString message = L"\u89E3\u538B\u5B8C\u6210\uFF01\n\n\u6587\u4EF6\u5DF2\u89E3\u538B\u5230\uFF1A\n";
     message += destPath;
     ::MessageBoxW(srcPanel.GetParent(), message, L"7-Zip", MB_OK | MB_ICONINFORMATION);
   }
