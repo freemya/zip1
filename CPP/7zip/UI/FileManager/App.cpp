@@ -37,6 +37,8 @@ using namespace NName;
 
 extern HINSTANCE g_hInstance;
 
+UString GetSubFolderNameForExtract(const UString &arcName);
+
 #define kTempDirPrefix FTEXT("7zE")
 
 void CPanelCallbackImp::OnTab()
@@ -57,7 +59,7 @@ void CPanelCallbackImp::SetFocusToPath(unsigned index)
 }
 
 
-void CPanelCallbackImp::OnCopy(bool move, bool copyToSame) { _app->OnCopy(move, copyToSame, _index); }
+void CPanelCallbackImp::OnCopy(bool move, bool copyToSame, bool extract) { _app->OnCopy(move, copyToSame, _index, extract); }
 void CPanelCallbackImp::OnSetSameFolder() { _app->OnSetSameFolder(_index); }
 void CPanelCallbackImp::OnSetSubFolder()  { _app->OnSetSubFolder(_index); }
 void CPanelCallbackImp::PanelWasFocused() { _app->SetFocusedPanel(_index); _app->RefreshTitlePanel(_index); }
@@ -562,7 +564,7 @@ static bool IsFsPath(const FString &path)
 }
 */
 
-void CApp::OnCopy(bool move, bool copyToSame, unsigned srcPanelIndex)
+void CApp::OnCopy(bool move, bool copyToSame, unsigned srcPanelIndex, bool extract)
 {
   const unsigned destPanelIndex = (NumPanels <= 1) ? srcPanelIndex : (1 - srcPanelIndex);
   CPanel &srcPanel = Panels[srcPanelIndex];
@@ -604,6 +606,34 @@ void CApp::OnCopy(bool move, bool copyToSame, unsigned srcPanelIndex)
       if (indices.Size() == 0)
         return;
       destPath = destPanel.GetFsPath();
+
+      // When Extract is invoked from inside an opened archive, use the
+      // archive's own name as the default destination folder.
+      if (extract && !srcPanel._parentFolders.IsEmpty() && indices.Size() == 1)
+      {
+        const CFolderLink &fl = srcPanel._parentFolders.Back();
+        if (!fl.IsVirtual && !fl.FilePath.IsEmpty())
+        {
+          UString archivePath = fs2us(fl.FilePath);
+          const int slashPos = archivePath.ReverseFind_PathSepar();
+          if (slashPos >= 0)
+          {
+            const UString parentPath = archivePath.Left((unsigned)(slashPos + 1));
+            const UString archiveName = archivePath.Ptr((unsigned)(slashPos + 1));
+            const UString subFolderName = GetSubFolderNameForExtract(archiveName);
+            UString candidate = parentPath + subFolderName;
+            unsigned suffix = 1;
+            while (DoesFileOrDirExist(us2fs(candidate)))
+            {
+              candidate = parentPath + subFolderName;
+              candidate.Add_UInt32(suffix++);
+            }
+            destPath = candidate;
+            destPath.Add_PathSepar();
+          }
+        }
+      }
+
       if (NumPanels == 1)
         Reduce_Path_To_RealFileSystemPath(destPath);
     }
