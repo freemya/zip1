@@ -606,6 +606,8 @@ void CApp::OnCopy(bool move, bool copyToSame, unsigned srcPanelIndex, bool extra
       if (indices.Size() == 0)
         return;
       destPath = destPanel.GetFsPath();
+      if (NumPanels == 1)
+        Reduce_Path_To_RealFileSystemPath(destPath);
 
       // When Extract is invoked from inside an opened archive, use the
       // archive's own name as the default destination folder.
@@ -634,8 +636,6 @@ void CApp::OnCopy(bool move, bool copyToSame, unsigned srcPanelIndex, bool extra
         }
       }
 
-      if (NumPanels == 1)
-        Reduce_Path_To_RealFileSystemPath(destPath);
     }
   }
   
@@ -878,6 +878,13 @@ void CApp::OnCopy(bool move, bool copyToSame, unsigned srcPanelIndex, bool extra
   {
     destPanel.RefreshListCtrl(destSelState);
     srcPanel.KillSelection();
+  }
+
+  if (extract && result == S_OK)
+  {
+    UString message = L"解压完成！\n\n文件已解压到：\n";
+    message += destPath;
+    ::MessageBoxW(srcPanel.GetParent(), message, L"7-Zip", MB_OK | MB_ICONINFORMATION);
   }
 
   disableNotify1.Restore();
