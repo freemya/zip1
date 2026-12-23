@@ -311,6 +311,14 @@ void ReloadLang()
   ReadRegLang(g_LangID);
   if (g_LangID.IsEmpty())
   {
+    // Prefer the bundled Simplified Chinese language pack when no language
+    // has been selected by the user. An explicit registry selection wins.
+    FString chinesePath = GetLangDirPrefix() + FTEXT("zh-cn.txt");
+    if (LangOpen(g_Lang, chinesePath))
+    {
+      g_LangID = L"zh-cn";
+      return;
+    }
 #ifndef _UNICODE
     if (g_IsNT)
 #endif
