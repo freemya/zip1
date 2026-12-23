@@ -1009,7 +1009,7 @@ void CPanel::ExtractArchives()
 {
   if (!_parentFolders.IsEmpty())
   {
-    _panelCallback->OnCopy(false, false);
+    _panelCallback->OnCopy(false, false, true);
     return;
   }
   CRecordVector<UInt32> indices;
