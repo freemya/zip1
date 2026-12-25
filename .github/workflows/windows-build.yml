@@ -89,6 +89,14 @@ jobs:
           if (-not (Test-Path $guiExe)) { throw "GUI executable was not produced: $guiExe" }
           if ((Get-Item $guiExe).Length -lt 100000) { throw "GUI executable is unexpectedly small" }
 
+          $explorerDir = Join-Path $env:GITHUB_WORKSPACE "CPP\7zip\UI\Explorer"
+          $explorerCommand = 'call "' + $vcvars + '" && cd /d "' + $explorerDir + '" && nmake PLATFORM=x64 && if not exist "x64\7-zip.dll" exit /b 2'
+          cmd.exe /d /s /c $explorerCommand
+          if ($LASTEXITCODE -ne 0) { throw "Explorer Shell Extension build failed with exit code $LASTEXITCODE" }
+          $shellDll = Join-Path $explorerDir "x64\7-zip.dll"
+          if (-not (Test-Path $shellDll)) { throw "Shell Extension DLL was not produced: $shellDll" }
+          if ((Get-Item $shellDll).Length -lt 50000) { throw "Shell Extension DLL is unexpectedly small" }
+
       - name: Package portable command-line build
         shell: pwsh
         run: |
@@ -111,6 +119,10 @@ jobs:
           $version = "${{ steps.version.outputs.version }}"
           New-Item -ItemType Directory -Force dist-gui | Out-Null
           Copy-Item "CPP/7zip/Bundles/Fm/x64/7zFM.exe" "dist-gui/7zFM.exe"
+          Copy-Item "CPP/7zip/UI/Explorer/x64/7-zip.dll" "dist-gui/7-zip.dll"
+          Copy-Item "dist/安装右键菜单.ps1" "dist-gui/安装右键菜单.ps1"
+          Copy-Item "dist/卸载右键菜单.ps1" "dist-gui/卸载右键菜单.ps1"
+          Copy-Item "dist/桌面版说明.md" "dist-gui/使用说明.txt"
           New-Item -ItemType Directory -Force "dist-gui/Lang" | Out-Null
           Copy-Item "Lang/zh-cn.txt" "dist-gui/Lang/zh-cn.txt"
           if (-not (Test-Path "dist-gui/Lang/zh-cn.txt")) { throw "Simplified Chinese language pack is missing" }
@@ -118,10 +130,10 @@ jobs:
           7-Zip $version - Windows x64 desktop edition
 
           Double-click 7zFM.exe to open the graphical File Manager.
-          This is the standalone File Manager bundle built from the official Fm source target.
-          No installer is required. Extract this ZIP to a folder and run 7zFM.exe.
-          "@ | Set-Content -Encoding UTF8 "dist-gui/使用说明.txt"
-          Compress-Archive -Path "dist-gui/7zFM.exe","dist-gui/使用说明.txt","dist-gui/Lang" -DestinationPath "7z-$version-windows-x64-desktop.zip" -Force
+          This package includes the File Manager and Explorer Shell Extension.
+          Extract the ZIP, run 7zFM.exe, and run 安装右键菜单.ps1 as Administrator to enable Explorer context menus.
+          "@ | Set-Content -Encoding UTF8 "dist-gui/构建说明.txt"
+          Compress-Archive -Path "dist-gui/7zFM.exe","dist-gui/7-zip.dll","dist-gui/安装右键菜单.ps1","dist-gui/卸载右键菜单.ps1","dist-gui/使用说明.txt","dist-gui/构建说明.txt","dist-gui/Lang" -DestinationPath "7z-$version-windows-x64-desktop.zip" -Force
           if ((Get-Item "7z-$version-windows-x64-desktop.zip").Length -lt 100000) { throw "Desktop package is unexpectedly small" }
 
       - name: Upload desktop GUI artifact
