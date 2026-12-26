@@ -101,7 +101,7 @@ jobs:
           Copy-Item "DOC/*" "$dist/DOC/" -Recurse -ErrorAction Stop
           Copy-Item "DOC/License.txt" "$dist/License.txt" -ErrorAction Stop
 
-          @'
+          $readme = @'
           7-Zip $version - Windows x64 (complete build)
 
           This is a complete x64 build containing the console tool, GUI progress
