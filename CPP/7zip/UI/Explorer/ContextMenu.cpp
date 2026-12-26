@@ -1326,12 +1326,19 @@ HRESULT CZipContextMenu::InvokeCommandCommon(const CCommandMapItem &cmi)
             cmdID == kCompressEmail ||
             cmdID == kCompressTo7zEmail ||
             cmdID == kCompressToZipEmail;
-        const bool showDialog =
-            cmdID == kCompress ||
-            cmdID == kCompressEmail;
+        // The plain "Add to archive" command creates a ZIP directly.
+        // Keep the email command's archive options dialog unchanged.
+        UString arcType = cmi.ArcType;
+        if (cmdID == kCompress)
+        {
+          arcName += ".zip";
+          arcType = "zip";
+        }
+
+        const bool showDialog = (cmdID == kCompressEmail);
         const bool addExtension = showDialog;
         CompressFiles(cmi.Folder,
-            arcName, cmi.ArcType,
+            arcName, arcType,
             addExtension,
             _fileNames, email, showDialog,
             false // waitFinish
