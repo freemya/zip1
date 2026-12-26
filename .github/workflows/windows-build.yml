@@ -35,8 +35,8 @@ jobs:
         id: version
         run: |
           $header = Get-Content "C/7zVersion.h" -Raw
-          $major = [regex]::Match($header, '#define MY_VER_MAJOR\\s+(\\d+)').Groups[1].Value
-          $minor = [regex]::Match($header, '#define MY_VER_MINOR\\s+(\\d+)').Groups[1].Value
+          $major = [regex]::Match($header, '#define MY_VER_MAJOR\s+(\d+)').Groups[1].Value
+          $minor = [regex]::Match($header, '#define MY_VER_MINOR\s+(\d+)').Groups[1].Value
           if (-not $major -or -not $minor) { throw "Cannot read 7-Zip version from C/7zVersion.h" }
           "version=$major.$minor" >> $env:GITHUB_OUTPUT
 
