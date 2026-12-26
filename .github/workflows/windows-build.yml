@@ -1,4 +1,4 @@
-name: Windows x64 Explorer Right-Click Build
+name: Windows x64 Full 7-Zip Build
 
 on:
   workflow_dispatch:
@@ -19,10 +19,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-explorer-x64:
-    name: Build 7-Zip Explorer integration x64
+  build-full-x64:
+    name: Build complete 7-Zip Windows x64
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     defaults:
       run:
         shell: pwsh
@@ -35,63 +35,95 @@ jobs:
         id: version
         run: |
           $header = Get-Content "C/7zVersion.h" -Raw
-          $major = [regex]::Match($header, '#define MY_VER_MAJOR\s+(\d+)').Groups[1].Value
-          $minor = [regex]::Match($header, '#define MY_VER_MINOR\s+(\d+)').Groups[1].Value
+          $major = [regex]::Match($header, '#define MY_VER_MAJOR\\s+(\\d+)').Groups[1].Value
+          $minor = [regex]::Match($header, '#define MY_VER_MINOR\\s+(\\d+)').Groups[1].Value
           if (-not $major -or -not $minor) { throw "Cannot read 7-Zip version from C/7zVersion.h" }
           "version=$major.$minor" >> $env:GITHUB_OUTPUT
 
       - name: Locate Visual Studio x64 tools
         id: vs
         run: |
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\\Installer\\vswhere.exe"
           if (-not (Test-Path $vswhere)) { throw "Visual Studio Installer vswhere.exe not found" }
           $vs = (& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
           if (-not $vs) { throw "Visual Studio C++ x64 build tools were not found" }
-          $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars64.bat"
+          $vcvars = Join-Path $vs "VC\\Auxiliary\\Build\\vcvars64.bat"
           if (-not (Test-Path $vcvars)) { throw "vcvars64.bat not found: $vcvars" }
           "vcvars=$vcvars" >> $env:GITHUB_OUTPUT
 
-      - name: Build 7zG progress-window executable
+      - name: Build complete 7-Zip programs and libraries
         run: |
-          $guiDir = Join-Path $env:GITHUB_WORKSPACE "CPP\7zip\UI\GUI"
           $vcvars = "${{ steps.vs.outputs.vcvars }}"
-          $cmd = 'call "' + $vcvars + '" && cd /d "' + $guiDir + '" && nmake PLATFORM=x64 && if not exist "x64\7zG.exe" exit /b 2'
-          cmd.exe /d /s /c $cmd
-          if ($LASTEXITCODE -ne 0) { throw "7zG.exe build failed with exit code $LASTEXITCODE" }
-          $exe = Join-Path $guiDir "x64\7zG.exe"
-          if ((Get-Item $exe).Length -lt 100000) { throw "7zG.exe is unexpectedly small" }
+          $targets = @(
+            @{ Dir = "CPP/7zip/UI/Console"; File = "7z.exe" },
+            @{ Dir = "CPP/7zip/UI/GUI"; File = "7zG.exe" },
+            @{ Dir = "CPP/7zip/Bundles/Fm"; File = "7zFM.exe" },
+            @{ Dir = "CPP/7zip/Bundles/Format7zF"; File = "7z.dll" },
+            @{ Dir = "CPP/7zip/UI/Explorer"; File = "7-zip.dll" },
+            @{ Dir = "CPP/7zip/Bundles/SFXCon"; File = "7zCon.sfx" },
+            @{ Dir = "CPP/7zip/Bundles/SFXSetup"; File = "7zS.sfx" },
+            @{ Dir = "CPP/7zip/Bundles/SFXWin"; File = "7z.sfx" }
+          )
+          foreach ($target in $targets) {
+            $dir = Join-Path $env:GITHUB_WORKSPACE $target.Dir
+            $expected = Join-Path $dir ("x64\\" + $target.File)
+            Write-Host "Building $($target.File) in $($target.Dir)"
+            $cmd = 'call "' + $vcvars + '" && cd /d "' + $dir + '" && nmake PLATFORM=x64'
+            cmd.exe /d /s /c $cmd
+            if ($LASTEXITCODE -ne 0) { throw "Build failed for $($target.File), exit code $LASTEXITCODE" }
+            if (-not (Test-Path $expected)) { throw "Expected build output missing: $expected" }
+            if ((Get-Item $expected).Length -lt 10000) { throw "Build output unexpectedly small: $expected" }
+          }
 
-      - name: Build Explorer shell extension
-        run: |
-          $shellDir = Join-Path $env:GITHUB_WORKSPACE "CPP\7zip\UI\Explorer"
-          $vcvars = "${{ steps.vs.outputs.vcvars }}"
-          $cmd = 'call "' + $vcvars + '" && cd /d "' + $shellDir + '" && nmake PLATFORM=x64 && if not exist "x64\7-zip.dll" exit /b 3'
-          cmd.exe /d /s /c $cmd
-          if ($LASTEXITCODE -ne 0) { throw "7-zip.dll build failed with exit code $LASTEXITCODE" }
-          $dll = Join-Path $shellDir "x64\7-zip.dll"
-          if ((Get-Item $dll).Length -lt 50000) { throw "7-zip.dll is unexpectedly small" }
-
-      - name: Package Explorer right-click edition
+      - name: Package full 7-Zip distribution with Explorer integration
         run: |
           $version = "${{ steps.version.outputs.version }}"
-          New-Item -ItemType Directory -Force "dist-rightclick/Lang" | Out-Null
-          Copy-Item "CPP/7zip/UI/GUI/x64/7zG.exe" "dist-rightclick/7zG.exe"
-          Copy-Item "CPP/7zip/UI/Explorer/x64/7-zip.dll" "dist-rightclick/7-zip.dll"
-          Copy-Item "Lang/zh-cn.txt" "dist-rightclick/Lang/zh-cn.txt"
-          $readme = @'
-          7-Zip $version - Windows x64 Explorer integration
+          $dist = "dist-full"
+          New-Item -ItemType Directory -Force "$dist/Lang" | Out-Null
+          New-Item -ItemType Directory -Force "$dist/DOC" | Out-Null
 
-          This package contains the GUI progress helper (7zG.exe) and the
-          Windows Explorer shell extension (7-zip.dll). It does not launch
-          the 7-Zip File Manager (7zFM.exe).
+          $binaries = @(
+            @{ Source = "CPP/7zip/UI/Console/x64/7z.exe"; Name = "7z.exe" },
+            @{ Source = "CPP/7zip/UI/GUI/x64/7zG.exe"; Name = "7zG.exe" },
+            @{ Source = "CPP/7zip/Bundles/Fm/x64/7zFM.exe"; Name = "7zFM.exe" },
+            @{ Source = "CPP/7zip/Bundles/Format7zF/x64/7z.dll"; Name = "7z.dll" },
+            @{ Source = "CPP/7zip/UI/Explorer/x64/7-zip.dll"; Name = "7-zip.dll" },
+            @{ Source = "CPP/7zip/Bundles/SFXCon/x64/7zCon.sfx"; Name = "7zCon.sfx" },
+            @{ Source = "CPP/7zip/Bundles/SFXSetup/x64/7zS.sfx"; Name = "7zS.sfx" },
+            @{ Source = "CPP/7zip/Bundles/SFXWin/x64/7z.sfx"; Name = "7z.sfx" }
+          )
+          foreach ($binary in $binaries) {
+            if (-not (Test-Path $binary.Source)) { throw "Required distribution file missing: $($binary.Source)" }
+            Copy-Item $binary.Source "$dist/$($binary.Name)"
+          }
 
-          To install: extract this folder to a permanent location, then run
-          install.bat as Administrator. Restart Windows Explorer if the
-          context menu does not appear immediately.
-          To remove: run uninstall.bat as Administrator before deleting the folder.
-          '@
-          $readme = $readme.Replace('$version', $version)
-          $readme | Set-Content -Encoding UTF8 "dist-rightclick/使用说明.txt"
+          Copy-Item "Lang/*.txt" "$dist/Lang/" -ErrorAction Stop
+          Copy-Item "DOC/*" "$dist/DOC/" -Recurse -ErrorAction Stop
+          Copy-Item "DOC/License.txt" "$dist/License.txt" -ErrorAction Stop
+
+          @'
+          7-Zip $version - Windows x64 (complete build)
+
+          This is a complete x64 build containing the console tool, GUI progress
+          helper, File Manager, archive codec library, Explorer shell extension,
+          SFX modules, language files, and documentation.
+
+          Explorer integration:
+          - Select files in Windows Explorer and use "Add to archive".
+          - The customized plain "Add to archive" command creates a ZIP beside
+            the selected files and uses the separate 7zG progress window.
+          - The command does not launch 7zFM.exe.
+          - 7zFM.exe remains included and can be opened separately when desired.
+
+          Install:
+          1. Extract the entire folder to a permanent location.
+          2. Run install.bat as Administrator.
+          3. Restart Windows Explorer if the context menu does not appear.
+
+          Uninstall:
+          Run uninstall.bat as Administrator before deleting this folder.
+          '@.Replace('$version', $version) | Set-Content -Encoding UTF8 "$dist/使用说明.txt"
+
           @'
           @echo off
           cd /d "%~dp0"
@@ -103,7 +135,8 @@ jobs:
           )
           echo 7-Zip Explorer extension installed.
           pause
-          '@ | Set-Content -Encoding ASCII "dist-rightclick/install.bat"
+          '@ | Set-Content -Encoding ASCII "$dist/install.bat"
+
           @'
           @echo off
           cd /d "%~dp0"
@@ -115,15 +148,31 @@ jobs:
           )
           echo 7-Zip Explorer extension removed.
           pause
-          '@ | Set-Content -Encoding ASCII "dist-rightclick/uninstall.bat"
-          Compress-Archive -Path "dist-rightclick/*" -DestinationPath "7z-$version-windows-x64-explorer.zip" -Force
-          if ((Get-Item "7z-$version-windows-x64-explorer.zip").Length -lt 100000) { throw "Explorer package is unexpectedly small" }
+          '@ | Set-Content -Encoding ASCII "$dist/uninstall.bat"
 
-      - name: Upload Explorer right-click artifact
+          $zip = "7z-$version-windows-x64-full.zip"
+          Compress-Archive -Path "$dist/*" -DestinationPath $zip -Force
+
+          $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip))
+          try {
+            $names = @($archive.Entries | ForEach-Object { $_.FullName })
+            $required = @("7z.exe","7zG.exe","7zFM.exe","7z.dll","7-zip.dll","7zCon.sfx","7zS.sfx","7z.sfx","install.bat","uninstall.bat","使用说明.txt")
+            foreach ($name in $required) {
+              if ($name -notin $names) { throw "Packaged archive is missing required file: $name" }
+            }
+            if (-not ($names -contains "Lang/zh-cn.txt")) { throw "Chinese language file is missing" }
+            if (-not ($names -contains "DOC/License.txt")) { throw "Documentation/license is missing" }
+            Write-Host "Verified package entries: $($names.Count)"
+          } finally {
+            $archive.Dispose()
+          }
+          if ((Get-Item $zip).Length -lt 1000000) { throw "Full distribution archive is unexpectedly small" }
+
+      - name: Upload full Windows x64 distribution
         uses: actions/upload-artifact@v6
         with:
-          name: 7z-${{ steps.version.outputs.version }}-windows-x64-explorer
-          path: 7z-${{ steps.version.outputs.version }}-windows-x64-explorer.zip
+          name: 7z-${{ steps.version.outputs.version }}-windows-x64-full
+          path: 7z-${{ steps.version.outputs.version }}-windows-x64-full.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -132,4 +181,4 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: 7z-${{ steps.version.outputs.version }}-windows-x64-explorer.zip
+          files: 7z-${{ steps.version.outputs.version }}-windows-x64-full.zip
