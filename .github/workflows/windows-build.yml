@@ -122,7 +122,9 @@ jobs:
 
           Uninstall:
           Run uninstall.bat as Administrator before deleting this folder.
-          '@.Replace('$version', $version) | Set-Content -Encoding UTF8 "$dist/使用说明.txt"
+          '@
+          $readme = $readme.Replace('$version', $version)
+          $readme | Set-Content -Encoding UTF8 "$dist/使用说明.txt"
 
           @'
           @echo off
