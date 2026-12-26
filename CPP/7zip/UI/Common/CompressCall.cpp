@@ -72,15 +72,15 @@ static void ErrorMessageHRESULT(HRESULT res, LPCWSTR s = NULL)
 }
 
 static HRESULT Call7zGui(const UString &params,
-    // LPCWSTR curDir,
     bool waitFinish,
-    NSynchronization::CBaseEvent *event)
+    NSynchronization::CBaseEvent *event,
+    LPCWSTR curDir = NULL)
 {
   UString imageName = fs2us(NWindows::NDLL::GetModuleDirPrefix());
   imageName += k7zGui;
 
   CProcess process;
-  const WRes wres = process.Create(imageName, params, NULL); // curDir);
+  const WRes wres = process.Create(imageName, params, curDir);
   if (wres != 0)
   {
     const HRESULT hres = HRESULT_FROM_WIN32(wres);
@@ -233,9 +233,8 @@ HRESULT CompressFiles(
     arcName);
   }
   
-  return Call7zGui(params,
-      // (arcPathPrefix.IsEmpty()? 0: (LPCWSTR)arcPathPrefix),
-      waitFinish, &event);
+  return Call7zGui(params, waitFinish, &event,
+      arcPathPrefix.IsEmpty() ? NULL : (LPCWSTR)arcPathPrefix);
   MY_TRY_FINISH
 }
 
