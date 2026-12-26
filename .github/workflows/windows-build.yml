@@ -78,7 +78,7 @@ jobs:
           Copy-Item "CPP/7zip/UI/GUI/x64/7zG.exe" "dist-rightclick/7zG.exe"
           Copy-Item "CPP/7zip/UI/Explorer/x64/7-zip.dll" "dist-rightclick/7-zip.dll"
           Copy-Item "Lang/zh-cn.txt" "dist-rightclick/Lang/zh-cn.txt"
-          @'
+          $readme = @'
           7-Zip $version - Windows x64 Explorer integration
 
           This package contains the GUI progress helper (7zG.exe) and the
@@ -89,7 +89,9 @@ jobs:
           install.bat as Administrator. Restart Windows Explorer if the
           context menu does not appear immediately.
           To remove: run uninstall.bat as Administrator before deleting the folder.
-          '@.Replace('$version', $version) | Set-Content -Encoding UTF8 "dist-rightclick/使用说明.txt"
+          '@
+          $readme = $readme.Replace('$version', $version)
+          $readme | Set-Content -Encoding UTF8 "dist-rightclick/使用说明.txt"
           @'
           @echo off
           cd /d "%~dp0"
