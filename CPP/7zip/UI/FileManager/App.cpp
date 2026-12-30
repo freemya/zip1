@@ -610,28 +610,46 @@ void CApp::OnCopy(bool move, bool copyToSame, unsigned srcPanelIndex, bool extra
         Reduce_Path_To_RealFileSystemPath(destPath);
 
       // When Extract is invoked from inside an opened archive, use the
-      // archive's own name as the default destination folder.
+      // innermost archive's full virtual path as the default destination.
+      // For nested archives, map the path inside the outermost archive back
+      // to the outer archive's filesystem parent directory.
       if (extract && !srcPanel._parentFolders.IsEmpty())
       {
         const CFolderLink &fl = srcPanel._parentFolders.Back();
+        UString archivePath;
         if (!fl.IsVirtual && !fl.FilePath.IsEmpty())
+          archivePath = fs2us(fl.FilePath);
+        else if (fl.IsVirtual && !fl.VirtualPath.IsEmpty())
         {
-          UString archivePath = fs2us(fl.FilePath);
+          const CFolderLink &rootLink = srcPanel._parentFolders[0];
+          if (!rootLink.FilePath.IsEmpty())
+          {
+            UString rootVirtualPrefix = rootLink.ParentFolderPath + rootLink.RelPath;
+            rootVirtualPrefix.Add_PathSepar();
+            if (fl.VirtualPath.Left(rootVirtualPrefix.Len()).IsEqualTo_NoCase(rootVirtualPrefix))
+            {
+              UString relativeArchivePath = fl.VirtualPath.Ptr(rootVirtualPrefix.Len());
+              UString rootPath = fs2us(rootLink.FilePath);
+              const int rootSlashPos = rootPath.ReverseFind_PathSepar();
+              if (rootSlashPos >= 0)
+                archivePath = rootPath.Left((unsigned)(rootSlashPos + 1)) + relativeArchivePath;
+            }
+          }
+        }
+
+        if (!archivePath.IsEmpty())
+        {
           const int slashPos = archivePath.ReverseFind_PathSepar();
           if (slashPos >= 0)
           {
             const UString parentPath = archivePath.Left((unsigned)(slashPos + 1));
             const UString archiveName = archivePath.Ptr((unsigned)(slashPos + 1));
             const UString subFolderName = GetSubFolderNameForExtract(archiveName);
-            UString candidate = parentPath + subFolderName;
-            unsigned suffix = 1;
-            while (DoesFileOrDirExist(us2fs(candidate)))
+            if (!subFolderName.IsEmpty())
             {
-              candidate = parentPath + subFolderName;
-              candidate.Add_UInt32(suffix++);
+              destPath = parentPath + subFolderName;
+              destPath.Add_PathSepar();
             }
-            destPath = candidate;
-            destPath.Add_PathSepar();
           }
         }
       }
