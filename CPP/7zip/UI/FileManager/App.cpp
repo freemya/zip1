@@ -647,7 +647,14 @@ void CApp::OnCopy(bool move, bool copyToSame, unsigned srcPanelIndex, bool extra
             const UString subFolderName = GetSubFolderNameForExtract(archiveName);
             if (!subFolderName.IsEmpty())
             {
-              destPath = parentPath + subFolderName;
+              UString candidate = parentPath + subFolderName;
+              unsigned suffix = 1;
+              while (DoesFileOrDirExist(us2fs(candidate)))
+              {
+                candidate = parentPath + subFolderName;
+                candidate.Add_UInt32(suffix++);
+              }
+              destPath = candidate;
               destPath.Add_PathSepar();
             }
           }
